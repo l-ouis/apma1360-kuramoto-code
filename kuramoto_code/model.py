@@ -1,18 +1,24 @@
-"""core code
+"""Kuramoto all-to-all model: simulation helpers and order parameter.
 
 The classical Kuramoto model for N coupled phase oscillators is
 
-    $$ \frac{d \theta_i}{d t} = \omega_i + \frac{K}{N} * \sum_j \sin(\theta_j - \theta_i) $$ 
+    $$ \\frac{d \\theta_i}{d t} = \\omega_i + \\frac{K}{N} * \\sum_j \\sin(\\theta_j - \\theta_i) $$
 
 which, using the order parameter
 
-    $$ r  e^{i \psi} = \frac{1}{N} * \sum_j \exp(i \theta_j) $$
+    $$ r  e^{i \\psi} = \\frac{1}{N} * \\sum_j \\exp(i \\theta_j) $$
 
 gives
 
-    $$ \frac{d \theta_i}{d t} = \omega_i + K  r  \sin(\psi - \theta_i) $$
+    $$ \\frac{d \\theta_i}{d t} = \\omega_i + K  r  \\sin(\\psi - \\theta_i) $$
+
+This is the standard all-to-all Kuramoto model and complex order parameter used
+throughout the reviews by Kuramoto (1975), Strogatz (2000), and Acebrón et al.
+(2005, Rev. Mod. Phys. 77, 137–185, https://doi.org/10.1103/RevModPhys.77.137).
 
 """
+
+from __future__ import annotations
 
 from dataclasses import dataclass
 
@@ -31,16 +37,26 @@ def order_parameter(theta):
 
 
 def kuramoto_rhs(theta, omega, K):
-    """Right-hand side of the mean-field Kuramoto ODE."""
+    """Right-hand side of the mean-field Kuramoto ODE (single time, shape (N,))."""
     r, psi = order_parameter(theta)
     return omega + K * r * np.sin(psi - theta)
+
+
+def kuramoto_rhs_trajectory(theta, omega, K):
+    """Vectorized RHS for phases with shape (T, N); omega shape (N,); returns (T, N)."""
+    theta = np.asarray(theta, dtype=float)
+    omega = np.asarray(omega, dtype=float)
+    z = np.mean(np.exp(1j * theta), axis=-1)
+    r = np.abs(z)
+    psi = np.angle(z)
+    return omega + K * r[..., np.newaxis] * np.sin(psi[..., np.newaxis] - theta)
 
 
 def sample_frequencies(N, distribution="cauchy", scale=1.0, mean=0.0, rng=None):
     """Draw N natural frequencies from the requested distribution.
 
-    Cauchy is the standard analytic choice (Kuramoto's original solution);
-    Gaussian and uniform are common alternatives in the literature.
+    Cauchy (Lorentzian) frequencies match the usual closed-form K_c = 2γ
+    analysis; Gaussian and uniform are common alternatives in the literature.
     """
     rng = np.random.default_rng(rng)
     if distribution == "cauchy":
@@ -50,6 +66,21 @@ def sample_frequencies(N, distribution="cauchy", scale=1.0, mean=0.0, rng=None):
     if distribution == "uniform":
         return rng.uniform(low=mean - scale, high=mean + scale, size=N)
     raise ValueError(f"unknown distribution: {distribution!r}")
+
+
+def critical_coupling_cauchy(scale):
+    """Analytic critical coupling for Lorentzian (Cauchy) natural frequencies.
+
+    For the Kuramoto model with i.i.d. frequencies drawn from a Lorentzian
+    centered at the mean, g(omega) = gamma / (pi * ((omega - mean)^2 + gamma^2)),
+    the onset of synchronization in the large-N limit occurs at K_c = 2 * gamma.
+
+    This matches ``sample_frequencies(..., distribution="cauchy", scale=scale)``:
+    we draw omega = mean + scale * X with X a standard Cauchy variable, which has
+    density 1 / (pi * (1 + X^2)), so omega has half-width gamma = scale in the
+    Lorentzian above.
+    """
+    return 2.0 * float(scale)
 
 
 @dataclass
@@ -117,6 +148,11 @@ def sweep_K(K_values, N, t_end=50.0, n_steps=2000, transient_frac=0.5,
             distribution="cauchy", scale=1.0, rng=None):
     """Run a coupling sweep and return mean order parameter r per K.
 
+    Uses one fixed draw of natural frequencies ``omega`` and one fixed initial
+    phase vector ``theta0`` for every K so the sweep isolates coupling strength
+    rather than resampling disorder each time. Each run still integrates from
+    that same ``theta0`` at the given K (not the terminal state of the previous K).
+
     Averages r(t) over the second half of the run by default to discard
     transients, which is enough for the qualitative transition diagrams
     we expect to produce.
@@ -131,3 +167,39 @@ def sweep_K(K_values, N, t_end=50.0, n_steps=2000, transient_frac=0.5,
         cutoff = int(transient_frac * n_steps)
         r_mean[i] = sim.r[cutoff:].mean()
     return np.asarray(K_values, dtype=float), r_mean, omega
+
+
+def sweep_K_multi_seed(
+    K_values,
+    N,
+    n_seeds,
+    *,
+    base_seed=0,
+    t_end=50.0,
+    n_steps=2000,
+    transient_frac=0.5,
+    distribution="cauchy",
+    scale=1.0,
+):
+    """Repeat ``sweep_K`` with independent disorder realizations (different rng seeds).
+
+    Returns mean and population std (ddof=0) of ``r_mean`` curves across seeds.
+    """
+    if n_seeds < 1:
+        raise ValueError("n_seeds must be >= 1")
+    curves = []
+    K_arr = None
+    for s in range(n_seeds):
+        K_arr, r_i, _ = sweep_K(
+            K_values,
+            N,
+            t_end=t_end,
+            n_steps=n_steps,
+            transient_frac=transient_frac,
+            distribution=distribution,
+            scale=scale,
+            rng=int(base_seed) + s,
+        )
+        curves.append(r_i)
+    stack = np.stack(curves, axis=0)
+    return K_arr, stack.mean(axis=0), stack.std(axis=0, ddof=0)

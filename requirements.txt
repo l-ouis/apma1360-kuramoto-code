@@ -1,3 +1,4 @@
-numpy
-scipy
-matplotlib
+# Pinned runtime stack (adjust if your Python needs different wheels).
+numpy==2.2.2
+scipy==1.15.1
+matplotlib==3.10.0
