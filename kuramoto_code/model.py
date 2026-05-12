@@ -83,6 +83,16 @@ def critical_coupling_cauchy(scale):
     return 2.0 * float(scale)
 
 
+def critical_coupling_gaussian(scale):
+    """Analytic critical coupling for Gaussian natural frequencies.
+
+    For g(ω) = exp(-ω²/(2σ²))/(σ√(2π)) centered at 0, the Kuramoto onset
+    K_c = 2/(π g(0)) = σ · √(8/π). This matches
+    ``sample_frequencies(..., distribution="gaussian", scale=σ)``.
+    """
+    return float(scale) * float(np.sqrt(8.0 / np.pi))
+
+
 @dataclass
 class Simulation:
     t: np.ndarray          # shape (T,)

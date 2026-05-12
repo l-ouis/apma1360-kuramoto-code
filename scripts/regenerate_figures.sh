@@ -13,4 +13,6 @@ command -v "$PY" >/dev/null 2>&1 || PY="python"
 "$PY" experiments/01_basic_sync.py --verbose
 "$PY" experiments/03_phase_portrait.py --verbose
 "$PY" experiments/02_coupling_sweep.py --verbose
-echo "Done. Outputs: $ROOT/figures/01_basic_sync.png $ROOT/figures/02_coupling_sweep.png $ROOT/figures/03_phase_portrait.png"
+"$PY" experiments/04_K_circle_grid.py --verbose
+"$PY" experiments/05_n2_bifurcation.py --verbose
+echo "Done. Outputs: $ROOT/figures/01_basic_sync.png $ROOT/figures/02_coupling_sweep.png $ROOT/figures/03_phase_portrait.png $ROOT/figures/04_K_circle_grid.png $ROOT/figures/05_n2_bifurcation.png $ROOT/figures/06_universal_scaling.png $ROOT/figures/07_firefly_lorentzian.png"
